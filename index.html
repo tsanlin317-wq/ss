@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud Password Manager</title>
+    <style>
+        :root { --p: #4a90e2; --bg: #f4f7f9; }
+        body { font-family: sans-serif; background: var(--bg); padding: 15px; margin: 0; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); max-width: 450px; margin: auto; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; outline: none; }
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 16px; margin-top: 10px; }
+        .btn-blue { background: var(--p); color: white; }
+        .btn-green { background: #2ecc71; color: white; }
+        #lockArea, #setupArea, #contentArea { display: none; }
+        .pass-item { background: white; border: 1px solid #eee; padding: 15px; border-radius: 12px; margin-top: 15px; position: relative; }
+        .site-name { font-weight: bold; color: var(--p); font-size: 18px; display: block; }
+        .detail { font-size: 14px; color: #555; margin: 4px 0; word-break: break-all; }
+        .loader { text-align: center; display: none; margin: 10px 0; color: var(--p); font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="lockArea" class="card">
+        <h2 style="text-align:center;">🔐 Master Lock</h2>
+        <input type="password" id="inputPass" placeholder="Master Password ရိုက်ပါ">
+        <button class="btn btn-blue" onclick="unlock()">Unlock</button>
+    </div>
+
+    <div id="setupArea" class="card">
+        <h2 style="text-align:center;">🗝️ စတင်အသုံးပြုခြင်း</h2>
+        <p style="text-align:center; font-size:12px; color:red;">Master Password တစ်ခု သတ်မှတ်ပေးပါ</p >
+        <input type="password" id="newPass" placeholder="Password အသစ်ပေးပါ">
+        <button class="btn btn-green" onclick="setup()">Save & Start</button>
+    </div>
+
+    <div id="contentArea">
+        <div class="card">
+            <h2 style="color:var(--p); text-align:center; margin:0;">📝 အသစ်ထည့်ရန်</h2>
+            <input type="text" id="site" placeholder="လုပ်ငန်းအမည် (ဥပမာ - Facebook)">
+            <input type="text" id="email" placeholder="Gmail / Username">
+            <input type="text" id="pass" placeholder="Password">
+            <div id="loading" class="loader">Saving to Google Sheets...</div>
+            <button class="btn btn-green" onclick="saveData()">Save to Cloud ✅</button>
+        </div>
+
+        <div id="list"></div>
+        <button class="btn" style="background:#888; color:white; margin-top:20px;" onclick="location.reload()">🔒 Lock & Logout</button>
+    </div>
+</div>
+
+<script>
+    const scriptUrl = "https://script.google.com/macros/s/AKfycbw6RbXdoHiDHRts_-rSojua6Uj_VFegxeXCU3-yicpSl_vzLa8atby5r_8lvtRcq612LQ/exec";
+
+    window.onload = function() {
+        if (!localStorage.getItem('masterKey')) {
+            document.getElementById('setupArea').style.display = 'block';
+        } else {
+            document.getElementById('lockArea').style.display = 'block';
+        }
+    };
+
+    function setup() {
+        const p = document.getElementById('newPass').value;
+        if(p) { localStorage.setItem('masterKey', p); location.reload(); }
+    }
+
+    function unlock() {
+        const p = document.getElementById('inputPass').value;
+        if(p === localStorage.getItem('masterKey')) {
+            document.getElementById('lockArea').style.display = 'none';
+            document.getElementById('contentArea').style.display = 'block';
+            renderList();
+        } else { alert("Password မှားနေပါတယ်!"); }
+    }
+
+    async function saveData() {
+        const site = document.getElementById('site').value;
+        const email = document.getElementById('email').value;
+        const pass = document.getElementById('pass').value;
+
+        if (!site || !email || !pass) return alert("အကုန်ဖြည့်ပါ");
+        
+        document.getElementById('loading').style.display = 'block';
+
+        const record = { taskName: site, status: email, note: pass }; // Sheet format
+
+        try {
+            await fetch(scriptUrl, {
+                method: "POST",
+                mode: "no-cors",
+                body: JSON.stringify(record)
+            });
+
+            const data = JSON.parse(localStorage.getItem('mySavedPass')) || [];
+            data.unshift({ id: Date.now(), site, email, pass });
+            localStorage.setItem('mySavedPass', JSON.stringify(data));
+
+            document.getElementById('site').value = '';
+            document.getElementById('email').value = '';
+            document.getElementById('pass').value = '';
+            renderList();
+        } catch (e) {
+            alert("Error: " + e.toString());
+        } finally {
+            document.getElementById('loading').style.display = 'none';
+        }
+    }
+
+    function renderList() {
+        const data = JSON.parse(localStorage.getItem('mySavedPass')) || [];
+        const listDiv = document.getElementById('list');
+        listDiv.innerHTML = "";
+        data.forEach(item => {
+            listDiv.innerHTML += `
+                <div class="pass-item">
+                    <span class="site-name">${item.site}</span>
+                    <div class="detail">📧 ${item.email}</div>
+                    <div class="detail">🔑 ${item.pass}</div>
+                </div>`;
+        });
+    }
+</script>
+</body>
+</html>
